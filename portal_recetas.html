@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Recetas">
+<title>Recetas PDF</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+:root{--ink:#1f2a24;--accent:#2f6f4f;--bg:#e9ece8}
+*{box-sizing:border-box}
+body.cargando #hint{visibility:hidden}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:90px}
+header{position:sticky;top:0;z-index:5;background:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;gap:8px;align-items:center;box-shadow:0 1px 6px #0002}
+header h1{font-size:17px;margin:0;flex:1}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 15px;font-size:16px;font-weight:600}
+.btn.sec{background:#dfe5e1;color:var(--ink)}
+.btn:disabled{opacity:.4}
+#hint{text-align:center;padding:40px 24px;font-size:17px;line-height:1.5}
+.page{position:relative;margin:10px auto;background:#fff;box-shadow:0 2px 10px #0003}
+.page canvas{display:block}
+.t{position:absolute;white-space:nowrap;overflow:hidden;outline:1px dotted #2f6f4f55;line-height:1.15;font-family:"Times New Roman",Times,serif}
+.t.ed{overflow:visible;outline:2px solid var(--accent)}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#fff;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0004;border-radius:16px 16px 0 0;display:none}
+#sheet input[type=text]{width:100%;font-size:18px;padding:12px;border:2px solid #c5cfc9;border-radius:10px}
+#sheet label{display:inline-flex;gap:6px;align-items:center;margin:10px 14px 10px 0;font-size:16px}
+#sheet .row{display:flex;gap:8px}
+#sheet .row .btn{flex:1}
+#orig{font-size:13px;color:#667;margin:0 0 8px}
+</style>
+</head>
+<body>
+<header>
+  <button class="btn sec" id="back">←</button>
+  <h1>Editor de recetas</h1>
+  <button class="btn sec" id="base">Receta base</button>
+  <label class="btn sec" for="file">Abrir PDF</label>
+  <input id="file" type="file" accept="application/pdf" hidden>
+  <button class="btn" id="save" disabled>Guardar</button>
+</header>
+<div id="hint">Toca <b>Receta base</b> (o <b>Abrir PDF</b>) y luego toca el texto que quieras cambiar.</div>
+<div id="pages"></div>
+
+<div id="sheet">
+  <p id="orig"></p>
+  <input type="text" id="txt" autocomplete="off">
+  <label><input type="checkbox" id="bold"> Negrita</label>
+  <label><input type="checkbox" id="ul"> Subrayado</label>
+  <label><input type="checkbox" id="ctr"> Mantener centrado</label>
+  <div class="row">
+    <button class="btn sec" id="cancel">Cancelar</button>
+    <button class="btn sec" id="reset">Restaurar</button>
+    <button class="btn" id="ok">Aceptar</button>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $=id=>document.getElementById(id);
+let bytes,pdf,edits={},cur=null,fileName='receta.pdf';
+
+async function cargar(u8,nombre){
+  fileName=nombre;
+  $('hint').style.display='none';
+  bytes=u8; edits={};
+  await render();
+  $('save').disabled=false;
+}
+$('file').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  await cargar(new Uint8Array(await f.arrayBuffer()),f.name.replace(/\.pdf$/i,'')+'-editado.pdf');
+  e.target.value='';
+};
+$('base').onclick=async()=>{
+  try{
+    const r=await fetch('assets/receta-base.pdf?t='+Date.now());
+    if(!r.ok)throw new Error('No se encontró la receta base');
+    await cargar(new Uint8Array(await r.arrayBuffer()),'receta-editada.pdf');
+  }catch(err){alert(err.message)}
+};
+
+$('back').onclick=()=>{
+  if(window.parent!==window)parent.postMessage({tipo:'cerrar-receta'},location.origin);
+  else location.href='portal_admin.html';
+};
+
+// Acceso: solo con la sesión del portal admin (la misma clave)
+(async()=>{
+  const local=['localhost','127.0.0.1'].includes(location.hostname);
+  if(local)return;
+  document.body.classList.add('cargando');
+  const pw=sessionStorage.getItem('bz_pw')||'';
+  let ok=false;
+  if(pw){try{const r=await fetch('/api/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',user:'admin',password:pw})});ok=!!(await r.json()).ok}catch(e){}}
+  if(!ok){(window.top||window).location.replace('portal_admin.html');return}
+  document.body.classList.remove('cargando');
+})();
+
+async function render(){
+  pdf=await pdfjsLib.getDocument({data:bytes.slice()}).promise;
+  $('pages').innerHTML='';
+  const W=Math.min(innerWidth-16,900), dpr=Math.min(devicePixelRatio||1,2);
+  for(let n=1;n<=pdf.numPages;n++){
+    const page=await pdf.getPage(n);
+    const s=W/page.getViewport({scale:1}).width;
+    const vp=page.getViewport({scale:s});
+    const wrap=document.createElement('div');
+    wrap.className='page';wrap.style.width=vp.width+'px';wrap.style.height=vp.height+'px';
+    const c=document.createElement('canvas');
+    c.width=vp.width*dpr;c.height=vp.height*dpr;c.style.width=vp.width+'px';c.style.height=vp.height+'px';
+    wrap.appendChild(c);$('pages').appendChild(wrap);
+    await page.render({canvasContext:c.getContext('2d'),viewport:page.getViewport({scale:s*dpr})}).promise;
+    const tc=await page.getTextContent();
+    const segs=segment(tc.items);
+    const minX=Math.min(...segs.map(g=>g.x));
+    segs.forEach((g,i)=>{
+      const alone=segs.filter(o=>Math.abs(o.y-g.y)<1).length===1;
+      g.center=alone&&g.x-minX>40;
+      const px=pdfjsLib.Util.transform(vp.transform,[1,0,0,1,g.x,g.y]);
+      const fs=g.fs*s;
+      const box={x:px[4],y:px[5]-fs*0.85,w:Math.max(g.w*s,12),h:fs*1.15};
+      const d=document.createElement('div');d.className='t';
+      Object.assign(d.style,{left:box.x+'px',top:box.y+'px',minWidth:box.w+'px',height:box.h+'px',fontSize:fs+'px'});
+      d.onclick=()=>openEdit({key:n+'-'+i,n,g,d,c,dpr,box,fs});
+      wrap.appendChild(d);
+    });
+  }
+}
+
+// Une los fragmentos sueltos del PDF en líneas editables (corta después de ":")
+function segment(items){
+  const out=[];let cur=null;
+  for(const it of items){
+    if(!it.str.trim())continue;
+    const x=it.transform[4],y=it.transform[5],fs=Math.hypot(it.transform[2],it.transform[3]);
+    if(cur&&Math.abs(cur.y-y)<1&&!cur.text.endsWith(':')){
+      const gap=x-(cur.x+cur.w);
+      if(gap<fs*0.5&&gap>-fs){
+        cur.text+=(gap>fs*0.15?' ':'')+it.str;cur.w=x+it.width-cur.x;continue;
+      }
+    }
+    cur={x,y,fs,w:it.width,text:it.str};out.push(cur);
+  }
+  return out;
+}
+
+// Mide el recuadro en el canvas: color de fondo, color de texto, negrita y subrayado
+function analyze(c,dpr,box,fs){
+  const ctx=c.getContext('2d');
+  const x=Math.max(0,Math.floor(box.x*dpr)),y=Math.max(0,Math.floor(box.y*dpr));
+  const w=Math.max(1,Math.min(c.width-x,Math.ceil(box.w*dpr)));
+  const h=Math.max(1,Math.min(c.height-y,Math.ceil((box.h+fs*0.45)*dpr)));
+  const d=ctx.getImageData(x,y,w,h).data,cnt={};
+  let dark=[0,0,0],dl=1e9,best=[255,255,255],bc=0;
+  for(let i=0;i<d.length;i+=4){
+    const r=d[i],g=d[i+1],b=d[i+2],k=(r>>2)+','+(g>>2)+','+(b>>2);
+    const o=cnt[k]||(cnt[k]={c:0,rgb:[r,g,b]});
+    if(++o.c>bc){bc=o.c;best=o.rgb}
+    const l=r*.3+g*.59+b*.11;if(l<dl){dl=l;dark=[r,g,b]}
+  }
+  const bgL=best[0]*.3+best[1]*.59+best[2]*.11;
+  const isInk=i=>(d[i]*.3+d[i+1]*.59+d[i+2]*.11)<bgL-90;
+  const baseRow=Math.round(fs*0.85*dpr);          // fila de la línea base dentro del recuadro
+  // negrita: densidad de tinta sobre la línea base
+  let ink=0,tot=0;
+  for(let r=0;r<Math.min(h,baseRow+Math.round(fs*0.05*dpr));r++)for(let q=0;q<w;q++){tot++;if(isInk((r*w+q)*4))ink++}
+  const bold=tot>0&&ink/tot>0.22;
+  // subrayado: una fila bajo la línea base casi toda con tinta
+  let ul=null;
+  for(let r=baseRow+Math.round(fs*0.02*dpr);r<Math.min(h,baseRow+Math.round(fs*0.4*dpr));r++){
+    let n=0;for(let q=0;q<w;q++)if(isInk((r*w+q)*4))n++;
+    if(n/w>0.7){ul=(r-baseRow)/dpr;break}
+  }
+  return {bg:best,color:dark,bold,ul};
+}
+
+function openEdit(o){
+  cur=o;
+  let e=edits[o.key];
+  if(!o.info)o.info=analyze(o.c,o.dpr,o.box,o.fs);
+  $('orig').textContent='Original: '+o.g.text;
+  $('txt').value=e?e.text:o.g.text;
+  $('bold').checked=e?e.bold:o.info.bold;
+  $('ul').checked=e?e.ul:o.info.ul!==null;
+  $('ctr').checked=e?e.center:o.g.center;
+  $('sheet').style.display='block';
+  setTimeout(()=>{$('txt').focus();$('txt').select()},50);
+}
+$('cancel').onclick=()=>{$('sheet').style.display='none'};
+$('reset').onclick=()=>{
+  delete edits[cur.key];
+  const d=cur.d;d.textContent='';d.className='t';
+  d.style.background='';d.style.fontWeight='';d.style.color='';d.style.textDecoration='';
+  d.style.left=cur.box.x+'px';d.style.transform='';
+  $('sheet').style.display='none';
+};
+$('ok').onclick=()=>{
+  const o=cur,text=$('txt').value,bold=$('bold').checked,ul=$('ul').checked,center=$('ctr').checked;
+  const i=o.info,g=o.g;
+  if(text===g.text&&bold===i.bold&&ul===(i.ul!==null)&&center===g.center&&!edits[o.key]){$('sheet').style.display='none';return}
+  edits[o.key]={n:o.n,x:g.x,y:g.y,w:g.w,fs:g.fs,text,bold,ul,center,ulOff:i.ul!==null?i.ul/o.fs*g.fs:g.fs*0.12,bg:i.bg,color:i.color};
+  const d=o.d;d.textContent=text;d.className='t ed';
+  d.style.background='rgb('+i.bg+')';d.style.color='rgb('+i.color+')';
+  d.style.fontWeight=bold?'700':'400';d.style.textDecoration=ul?'underline':'none';
+  if(center){d.style.left=(o.box.x+o.box.w/2)+'px';d.style.transform='translateX(-50%)'}
+  else{d.style.left=o.box.x+'px';d.style.transform=''}
+  $('sheet').style.display='none';
+};
+
+$('save').onclick=async()=>{
+  const btn=$('save');btn.disabled=true;btn.textContent='Guardando…';
+  try{
+    const {PDFDocument,StandardFonts,rgb}=PDFLib;
+    const doc=await PDFDocument.load(bytes);
+    const reg=await doc.embedFont(StandardFonts.TimesRoman),bld=await doc.embedFont(StandardFonts.TimesRomanBold);
+    for(const e of Object.values(edits)){
+      const p=doc.getPage(e.n-1),f=e.bold?bld:reg;
+      const tw=f.widthOfTextAtSize(e.text,e.fs);
+      const nx=e.center?e.x+e.w/2-tw/2:e.x;
+      const x0=Math.min(e.x,nx)-1.5,x1=Math.max(e.x+e.w,nx+tw)+1.5;
+      const bottom=e.y-Math.max(e.fs*0.25,e.ulOff+1.5);
+      const bgc=rgb(...e.bg.map(v=>v/255)),fg=rgb(...e.color.map(v=>v/255));
+      p.drawRectangle({x:x0,y:bottom,width:x1-x0,height:e.y+e.fs*0.95-bottom,color:bgc});
+      p.drawText(e.text,{x:nx,y:e.y,size:e.fs,font:f,color:fg});
+      if(e.ul)p.drawLine({start:{x:nx,y:e.y-e.ulOff},end:{x:nx+tw,y:e.y-e.ulOff},thickness:Math.max(0.5,e.fs*0.07),color:fg});
+    }
+    const out=await doc.save();
+    const blob=new Blob([out],{type:'application/pdf'});
+    const file=new File([blob],fileName,{type:'application/pdf'});
+    let compartido=false;
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:'Receta'});compartido=true}
+      catch(e){if(e&&e.name==='AbortError')compartido=true}
+    }
+    if(!compartido){
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName;a.click();
+      alert('El PDF se descargó. Adjúntalo desde tus descargas en WhatsApp.');
+    }
+  }catch(err){
+    alert('No se pudo guardar. Revisa que el texto no tenga símbolos raros (emojis, etc.).\n'+err.message);
+  }
+  btn.disabled=false;btn.textContent='Guardar';
+};
+</script>
+</body>
+</html>
