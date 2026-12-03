@@ -18,8 +18,15 @@ header{padding:calc(10px + env(safe-area-inset-top)) 12px 8px;display:flex;gap:8
 header h1{font-size:17px;margin:0;flex:1}
 #bar{display:flex;gap:8px;padding:0 12px 10px;overflow-x:auto}
 #bar .btn{padding:9px 13px;font-size:15px;white-space:nowrap}
+#bar .btn.ic{position:relative;padding:9px 12px;display:inline-flex;align-items:center;justify-content:center}
+#bar .btn.ic svg{width:22px;height:22px;fill:currentColor;display:block}
+#bar .btn.ic .pl{position:absolute;top:0;right:3px;font-size:14px;font-weight:800;font-style:normal;color:var(--accent);line-height:1.1}
+#bar .btn.on .pl{color:#fff}
+#tip{position:fixed;z-index:30;background:#1f2a24;color:#fff;font-size:13px;line-height:1.3;padding:6px 10px;border-radius:8px;max-width:220px;text-align:center;pointer-events:none;display:none;box-shadow:0 2px 8px #0005}
 .btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 15px;font-size:16px;font-weight:600}
 .btn.sec{background:#dfe5e1;color:var(--ink)}
+.btn.on{background:#e67e22;color:#fff}
+body.mv .t,body.mv .im{touch-action:none}
 .btn.del{background:#fbe3e0;color:#b3261e}
 .btn:disabled{opacity:.4}
 #hint{text-align:center;padding:40px 24px;font-size:17px;line-height:1.5}
@@ -65,14 +72,15 @@ header h1{font-size:17px;margin:0;flex:1}
   <button class="btn" id="save" disabled>Guardar</button>
 </header>
 <div id="bar">
-  <button class="btn sec" id="addtxt" disabled>＋ Texto</button>
-  <button class="btn sec" id="addpg" disabled>＋ Hoja</button>
-  <button class="btn sec" id="undo" disabled>↶ Deshacer</button>
-  <button class="btn sec" id="redo" disabled>↷ Rehacer</button>
-  <button class="btn sec" id="dl" disabled>⬇ Descargar</button>
+  <button class="btn sec ic" id="addtxt" data-tip="Agregar texto" aria-label="Agregar texto" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/></svg><i class="pl">+</i></button>
+  <button class="btn sec ic" id="addpg" data-tip="Agregar hoja nueva" aria-label="Agregar hoja nueva" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z"/></svg><i class="pl">+</i></button>
+  <button class="btn sec ic" id="mvmode" data-tip="Mover (arrastrar directo con el dedo)" aria-label="Mover (arrastrar directo con el dedo)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2l-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z"/></svg></button>
+  <button class="btn sec ic" id="undo" data-tip="Deshacer" aria-label="Deshacer" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg></button>
+  <button class="btn sec ic" id="redo" data-tip="Rehacer" aria-label="Rehacer" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.4 10.6C16.55 8.99 14.15 8 11.5 8c-4.65 0-8.58 3.03-9.96 7.22L3.9 16c1.05-3.19 4.05-5.5 7.6-5.5 1.95 0 3.73.72 5.12 1.88L13 16h9V7l-3.6 3.6z"/></svg></button>
+  <button class="btn sec ic" id="dl" data-tip="Descargar PDF" aria-label="Descargar PDF" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></button>
 </div>
 </div>
-<div id="hint">Toca <b>Receta base</b> (o <b>Abrir PDF</b>). Luego toca un texto o la firma para editarlo, o mantenlo presionado y arrástralo para moverlo.</div>
+<div id="hint">Toca <b>Receta base</b> (o <b>Abrir PDF</b>). Luego toca un texto o la firma para editarlo, o mantenlo presionado y arrástralo para moverlo (o activa el botón <b>Mover</b> de la barra para arrastrar directo).</div>
 <div id="pages"></div>
 
 <div id="sheet">
@@ -99,6 +107,16 @@ header h1{font-size:17px;margin:0;flex:1}
   </div>
 </div>
 
+<div id="pgdlg" style="display:none;position:fixed;inset:0;z-index:20;background:#0006;align-items:center;justify-content:center;padding:20px">
+  <div style="background:#fff;border-radius:16px;padding:18px;max-width:380px;width:100%">
+    <h3 style="margin:0 0 4px;font-size:18px">Nueva hoja</h3>
+    <p style="margin:0 0 12px;font-size:15px;color:#445">Se agrega al final. ¿Cómo la quieres?</p>
+    <button class="btn" id="pgcopy" style="width:100%;margin-bottom:8px"></button>
+    <button class="btn sec" id="pgblank" style="width:100%;margin-bottom:8px">Sin textos (solo el formato)</button>
+    <button class="btn sec" id="pgno" style="width:100%">Cancelar</button>
+  </div>
+</div>
+
 <div id="isheet" style="display:none">
   <p id="iorig">Imagen. Mantén presionada y arrastra, o usa los controles.</p>
   <div class="sz">Tamaño <input type="range" id="isc" min="20" max="300" step="5"> <b id="isv">100%</b></div>
@@ -119,10 +137,11 @@ header h1{font-size:17px;margin:0;flex:1}
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const $=id=>document.getElementById(id);
 let bytes,pdf,fileName='receta.pdf';
+let moveMode=false;
 let pages={},ctxs={},edits={},extra=[],hist=[],rhist=[],cur=null,sess=null,nn=0,nPdf=0,imgInfo={};
 const snap=()=>JSON.stringify({e:edits,x:extra});
 function restore(j){const o=JSON.parse(j);edits=o.e;extra=o.x}
-const sheetOpen=()=>$('sheet').style.display==='block'||$('isheet').style.display==='block';
+const sheetOpen=()=>$('sheet').style.display==='block'||$('isheet').style.display==='block'||$('pgdlg').style.display==='flex';
 
 /* ---------- carga ---------- */
 async function cargar(u8,nombre){
@@ -130,7 +149,7 @@ async function cargar(u8,nombre){
   $('hint').style.display='none';
   bytes=u8; edits={};extra=[];hist=[];rhist=[];nn=0;
   await render();
-  $('save').disabled=false;$('addtxt').disabled=false;$('addpg').disabled=false;$('dl').disabled=false;updBtns();
+  $('save').disabled=false;$('addtxt').disabled=false;$('addpg').disabled=false;$('dl').disabled=false;$('mvmode').disabled=false;updBtns();
 }
 $('file').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
@@ -326,14 +345,14 @@ function attach(o){
     if(ev.button>0||sheetOpen())return;
     st={id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,drag:false,touch:ev.pointerType!=='mouse',timer:null};
     try{d.setPointerCapture(ev.pointerId)}catch(_){}
-    if(st.touch)st.timer=setTimeout(startDrag,380);
+    if(st.touch&&!moveMode)st.timer=setTimeout(startDrag,300);
   });
   d.addEventListener('pointermove',ev=>{
     if(!st||ev.pointerId!==st.id)return;
     const mx=ev.clientX-st.x0,my=ev.clientY-st.y0;
     if(!st.drag){
-      if(Math.hypot(mx,my)<=8)return;
-      if(st.touch){clearTimeout(st.timer);st=null;return}
+      if(Math.hypot(mx,my)<=(st.touch&&moveMode?5:10))return;
+      if(st.touch&&!moveMode){clearTimeout(st.timer);st=null;return}
       startDrag();
     }
     ev.preventDefault();
@@ -422,6 +441,10 @@ function redo(){
   if(!rhist.length)return;
   hist.push(snap());restore(rhist.pop());repaintAll();updBtns();
 }
+$('mvmode').onclick=()=>{
+  moveMode=!moveMode;document.body.classList.toggle('mv',moveMode);
+  $('mvmode').classList.toggle('on',moveMode);
+};
 $('undo').onclick=undo;$('redo').onclick=redo;
 document.addEventListener('keydown',e=>{
   if(sheetOpen()||!(e.ctrlKey||e.metaKey))return;
@@ -568,7 +591,26 @@ $('idel').onclick=()=>{
 };
 
 /* ---------- hojas nuevas ---------- */
-function buildExtra(n,src){
+function buildCopy(n,src){
+  const sp=pages[src],c=document.createElement('canvas');
+  c.width=sp.c.width;c.height=sp.c.height;c.style.width=sp.c.style.width;c.style.height=sp.c.style.height;
+  c.getContext('2d').drawImage(sp.c,0,0);
+  const wrap=document.createElement('div');
+  wrap.className='page';wrap.style.width=sp.wrap.style.width;wrap.style.height=sp.wrap.style.height;
+  wrap.appendChild(c);$('pages').appendChild(wrap);
+  pages[n]={wrap,s:sp.s,W:sp.W,H:sp.H,c,dpr:sp.dpr,src};
+  for(const k of Object.keys(ctxs)){
+    const o=ctxs[k];
+    if(o.n!==src||o.isNew||o.kind==='img')continue;
+    const cv=document.createElement('div');cv.className='cv';
+    const d=document.createElement('div');d.className='t';
+    const o2={key:n+'-'+k.split('-')[1],n,g:o.g,d,cv,c,dpr:sp.dpr,box:o.box,fs:o.fs};
+    ctxs[o2.key]=o2;attach(o2);wrap.appendChild(cv);wrap.appendChild(d);paint(o2);
+  }
+  addImgCtxs(n);
+}
+function buildExtra(n,src,mode){
+  if(mode==='copy')return buildCopy(n,src);
   const sp=pages[src],c=document.createElement('canvas');
   c.width=sp.c.width;c.height=sp.c.height;c.style.width=sp.c.style.width;c.style.height=sp.c.style.height;
   const x=c.getContext('2d'),cw=c.width,ch=c.height;
@@ -594,7 +636,16 @@ function removePage(n){
 }
 function syncExtra(){
   for(let n=nPdf+extra.length+1;pages[n];n++)removePage(n);
-  for(let k=0;k<extra.length;k++){const n=nPdf+1+k;if(!pages[n])buildExtra(n,extra[k].src)}
+  for(let k=0;k<extra.length;k++){const n=nPdf+1+k;if(!pages[n])buildExtra(n,extra[k].src,extra[k].mode)}
+}
+let dlgFrom=1;
+function cloneEdits(from,n2){
+  for(const [k,e] of Object.entries(edits)){
+    if(e.n!==from)continue;
+    const r=JSON.parse(JSON.stringify(e));r.n=n2;
+    const nk=e.isNew?'N'+(++nn):e.kind==='img'?'I'+n2+'-'+e.idx:n2+'-'+k.split('-')[1];
+    edits[nk]=r;
+  }
 }
 $('addpg').onclick=()=>{
   const mid=innerHeight/2;let n=1,best=1e9;
@@ -603,13 +654,23 @@ $('addpg').onclick=()=>{
     const dist=r.top>mid?r.top-mid:r.bottom<mid?mid-r.bottom:0;
     if(dist<best){best=dist;n=+k}
   }
-  const before=snap();
-  extra.push({src:pages[n].src});
-  repaintAll();pushHist(before);
-  const nw=pages[nPdf+extra.length].wrap;
-  nw.scrollIntoView({behavior:'smooth',block:'start'});
-  setTimeout(()=>scrollBy(0,-$('top').offsetHeight-6),450);
+  dlgFrom=n;
+  $('pgcopy').textContent='Copia de la hoja '+n+' (con sus textos)';
+  $('pgdlg').style.display='flex';
 };
+function nuevaHoja(copiar){
+  $('pgdlg').style.display='none';
+  const from=dlgFrom,before=snap(),n2=nPdf+extra.length+1;
+  const fromMode=from>nPdf?extra[from-nPdf-1].mode:'copy';
+  extra.push({src:pages[from].src,mode:copiar?fromMode:'blank'});
+  if(copiar)cloneEdits(from,n2);
+  repaintAll();pushHist(before);
+  pages[n2].wrap.scrollIntoView({behavior:'smooth',block:'start'});
+  setTimeout(()=>scrollBy(0,-$('top').offsetHeight-6),450);
+}
+$('pgcopy').onclick=()=>nuevaHoja(true);
+$('pgblank').onclick=()=>nuevaHoja(false);
+$('pgno').onclick=()=>{$('pgdlg').style.display='none'};
 
 /* ---------- tapar texto original sin dejar parche ---------- */
 // Si el fondo es claro, pinta blanco y vuelve a dibujar encima las imágenes de esa zona
@@ -633,17 +694,20 @@ function coverRect(page,imgs,r,bg){
 $('save').onclick=()=>guardar('share');
 $('dl').onclick=()=>guardar('dl');
 async function guardar(modo){
-  const btn=modo==='dl'?$('dl'):$('save');btn.disabled=true;btn.textContent='Guardando…';
+  const btn=modo==='dl'?$('dl'):$('save');btn.disabled=true;if(modo!=='dl')btn.textContent='Guardando…';
   try{
     const {PDFDocument,StandardFonts,rgb,PDFName,pushGraphicsState,popGraphicsState,concatTransformationMatrix,drawObject}=PDFLib;
     const doc=await PDFDocument.load(bytes);
     const list=Object.values(edits);
+    const isReal=n=>n<=nPdf||(extra[n-nPdf-1]&&extra[n-nPdf-1].mode==='copy');
     const rectOf=e=>{const w=e.w*e.k,h=e.h*e.k,cx=e.x+e.w/2+e.dx,cy=e.y+e.h/2+e.dy;return {x:cx-w/2,y:cy-h/2,w,h}};
     const place=(pg,r,name)=>pg.pushOperators(pushGraphicsState(),concatTransformationMatrix(r.w,0,0,r.h,r.x,r.y),drawObject(name),popGraphicsState());
 
     // 1) hojas nuevas: membrete (arriba) + pie (abajo) + firma, cuerpo en blanco
     for(let k=0;k<extra.length;k++){
-      const n=nPdf+1+k,src=extra[k].src,sp=doc.getPage(src-1),{width:W,height:H}=sp.getSize(),np=doc.addPage([W,H]);
+      const n=nPdf+1+k,src=extra[k].src;
+      if(extra[k].mode==='copy'){const [cp]=await doc.copyPages(doc,[src-1]);doc.addPage(cp);continue}
+      const sp=doc.getPage(src-1),{width:W,height:H}=sp.getSize(),np=doc.addPage([W,H]);
       const hdr=await doc.embedPage(sp,{left:0,bottom:H*(1-HF),right:W,top:H});
       const ftr=await doc.embedPage(sp,{left:0,bottom:0,right:W,top:H*(1-FF)});
       np.drawPage(hdr,{x:0,y:H*(1-HF)});np.drawPage(ftr,{x:0,y:0});
@@ -659,7 +723,7 @@ async function guardar(modo){
     const pdata={};
     const pd=n=>pdata[n]||(pdata[n]=getPageImages(doc.getPage(n-1)));
     const byPage={};
-    list.filter(e=>e.kind==='img'&&e.n<=nPdf).forEach(e=>(byPage[e.n]=byPage[e.n]||[]).push(e));
+    list.filter(e=>e.kind==='img'&&isReal(e.n)).forEach(e=>(byPage[e.n]=byPage[e.n]||[]).push(e));
     for(const n of Object.keys(byPage)){
       const p=doc.getPage(n-1),d=pd(+n);
       let ok=!!d.txt;
@@ -722,8 +786,34 @@ async function guardar(modo){
   }catch(err){
     alert('No se pudo guardar. Revisa que el texto no tenga símbolos raros (emojis, etc.).\n'+err.message);
   }
-  btn.disabled=false;btn.textContent=modo==='dl'?'⬇ Descargar':'Guardar';
+  btn.disabled=false;if(modo!=='dl')btn.textContent='Guardar';
 }
+
+/* ---------- globos de ayuda de los botones (pasar el mouse o mantener presionado) ---------- */
+(function(){
+  const tip=document.createElement('div');tip.id='tip';document.body.appendChild(tip);
+  let hideT=null;
+  const show=b=>{
+    clearTimeout(hideT);tip.textContent=b.dataset.tip;tip.style.display='block';
+    const r=b.getBoundingClientRect(),w=tip.offsetWidth;
+    tip.style.left=Math.max(6,Math.min(innerWidth-w-6,r.left+r.width/2-w/2))+'px';
+    tip.style.top=(r.bottom+8)+'px';
+  };
+  const hide=()=>{tip.style.display='none'};
+  document.querySelectorAll('#bar [data-tip]').forEach(b=>{
+    let t=null,shown=false;
+    b.addEventListener('mouseenter',()=>show(b));
+    b.addEventListener('mouseleave',hide);
+    b.addEventListener('contextmenu',e=>e.preventDefault());
+    b.addEventListener('touchstart',()=>{shown=false;t=setTimeout(()=>{shown=true;show(b);if(navigator.vibrate)navigator.vibrate(10)},400)},{passive:true});
+    b.addEventListener('touchmove',()=>{clearTimeout(t)},{passive:true});
+    b.addEventListener('touchend',e=>{
+      clearTimeout(t);
+      if(shown){e.preventDefault();clearTimeout(hideT);hideT=setTimeout(hide,1800)}
+    });
+    b.addEventListener('touchcancel',()=>{clearTimeout(t);hide()});
+  });
+})();
 
 $('back').onclick=()=>{
   if(window.parent!==window)parent.postMessage({tipo:'cerrar-receta'},location.origin);
