@@ -539,10 +539,54 @@ function prepararRecorte(file,W,H,png){
     img.src=url;
   });
 }
+// Ventana para elegir qué parte de la foto se ve: arrastrar + zoom. Devuelve el JPG recortado (o null si se cancela)
+function encuadrarImagen(file,W,H){
+  return new Promise(ok=>{
+    const u=URL.createObjectURL(file), img=new Image();
+    img.onerror=()=>{URL.revokeObjectURL(u);toast('❌ No se pudo leer la imagen');ok(null)};
+    img.onload=()=>{
+      const ov=document.getElementById('crop-ov'), cv=document.getElementById('crop-cv'), zs=document.getElementById('crop-z');
+      const k0=Math.max(W/img.width,H/img.height);
+      let z=1,ox=0,oy=0,last=null;
+      const clamp=()=>{const w=img.width*k0*z,h=img.height*k0*z;ox=Math.max(-(w-W)/2,Math.min((w-W)/2,ox));oy=Math.max(-(h-H)/2,Math.min((h-H)/2,oy))};
+      const pinta=c=>{
+        const x=c.getContext('2d'),f=c.width/W,w=img.width*k0*z,h=img.height*k0*z;
+        x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+        x.drawImage(img,((W-w)/2+ox)*f,((H-h)/2+oy)*f,w*f,h*f);
+      };
+      const fin=r=>{ov.style.display='none';URL.revokeObjectURL(u);ok(r)};
+      ov.style.display='flex';
+      cv.width=Math.round(cv.clientWidth*(window.devicePixelRatio||1));cv.height=Math.round(cv.width*H/W);
+      zs.value=100;pinta(cv);
+      cv.onpointerdown=e=>{last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'};
+      cv.onpointermove=e=>{
+        if(!last)return;
+        const k=W/cv.clientWidth;ox+=(e.clientX-last[0])*k;oy+=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];
+        clamp();pinta(cv);
+      };
+      cv.onpointerup=cv.onpointercancel=()=>{last=null;cv.style.cursor='grab'};
+      cv.onwheel=e=>{e.preventDefault();z=Math.max(1,Math.min(3,z*(e.deltaY<0?1.08:1/1.08)));zs.value=Math.round(z*100);clamp();pinta(cv)};
+      zs.oninput=()=>{z=zs.value/100;clamp();pinta(cv)};
+      document.getElementById('crop-reset').onclick=()=>{z=1;ox=0;oy=0;zs.value=100;pinta(cv)};
+      document.getElementById('crop-no').onclick=()=>fin(null);
+      document.getElementById('crop-ok').onclick=()=>{
+        const c=document.createElement('canvas');c.width=W;c.height=H;pinta(c);
+        let d='';for(let q=0.85;q>=0.45;q-=0.1){d=c.toDataURL('image/jpeg',q);if(d.length*0.75<=290*1024)break}
+        fin(d);
+      };
+    };
+    img.src=u;
+  });
+}
 async function handleOg(input){
   const file=input.files[0]; if(!file||!validarArchivo(file,input)) return;
-  toast('Procesando imagen...');
-  try{ const url=await prepararRecorte(file,1200,630,false); data.sitio.ogImagen=await guardarImagen(url,'og'); renderAll(); save(); toast('✅ Imagen lista'); }catch(e){ toast('❌ '+e.message); }
+  try{
+    const crop=await encuadrarImagen(file,1200,630);
+    if(!crop){input.value='';return}
+    toast('Procesando imagen...');
+    data.sitio.ogImagen=await guardarImagen(crop,'og'); renderAll(); save(); toast('✅ Imagen lista');
+  }catch(e){ toast('❌ '+e.message); }
+  input.value='';
 }
 async function handleFavicon(input){
   const file=input.files[0]; if(!file||!validarArchivo(file,input)) return;
@@ -645,6 +689,21 @@ document.getElementById('fileInput').addEventListener('change', e=>{
 });
 boot();
 </script>
+<div id="crop-ov" style="display:none;position:fixed;inset:0;z-index:300;background:#000b;align-items:center;justify-content:center;padding:14px">
+  <div style="background:#fff;border-radius:16px;padding:16px;width:100%;max-width:620px">
+    <h3 style="margin:0 0 4px">Encuadrar imagen</h3>
+    <p class="small" style="margin:0 0 10px">Arrastra la foto para elegir qué parte se ve (por ejemplo, los rostros). Usa el zoom si quieres acercar.</p>
+    <canvas id="crop-cv" style="display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line);touch-action:none;cursor:grab;background:#fff"></canvas>
+    <div style="display:flex;gap:10px;align-items:center;margin:12px 0">
+      <span class="small">Zoom</span><input type="range" id="crop-z" min="100" max="300" value="100" style="flex:1">
+      <button class="btn btn-ghost" id="crop-reset" type="button">Centrar</button>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-ghost" id="crop-no" type="button">Cancelar</button>
+      <button class="btn btn-teal" id="crop-ok" type="button">Aceptar</button>
+    </div>
+  </div>
+</div>
 <div id="receta-ov" style="display:none;position:fixed;inset:0;z-index:200;background:#e9ece8"><iframe id="receta-fr" title="Crear receta PDF" allow="web-share" style="width:100%;height:100%;border:0"></iframe></div>
 <script>
 function abrirReceta(){document.getElementById('receta-fr').src='portal_recetas.html';document.getElementById('receta-ov').style.display='block';document.body.style.overflow='hidden';}
